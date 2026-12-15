@@ -32,7 +32,7 @@ public class VoicerProvider {
         body.add("job_id", jobId.toString());
 
         var response = restClient.post()
-                .uri("/voice/meeting/transcript")
+                .uri("/v1/voice/meeting/transcript")
                 .body(body)
                 .accept(MediaType.APPLICATION_JSON)
                 .contentType(MediaType.MULTIPART_FORM_DATA)

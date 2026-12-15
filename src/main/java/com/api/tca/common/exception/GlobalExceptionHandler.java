@@ -27,6 +27,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -149,5 +150,12 @@ public class GlobalExceptionHandler {
         public FieldDataErrors(FieldError fieldError) {
             this(fieldError.getField(), fieldError.getDefaultMessage());
         }
+    }
+
+    @ExceptionHandler(WebClientResponseException.class)
+    public ResponseEntity<ApiResponse<?>> handleWebClientResponseException(WebClientResponseException ex) {
+        System.out.println(ex.getMessage());
+        var serverResponse = ApiResponse.invalid(ex.getStatusText(), "Ocorreu uma falha na Stream do voicer");
+        return ResponseEntity.status(ex.getStatusCode()).body(serverResponse);
     }
 }

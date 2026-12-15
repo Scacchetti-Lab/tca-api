@@ -2,6 +2,7 @@ package com.api.tca.domain.meeting.service;
 
 import com.api.tca.common.helpers.AudioSignature;
 import com.api.tca.common.voicer.dto.response.BaseResponseDto;
+import com.api.tca.common.voicer.exception.InvalidKeyException;
 import com.api.tca.common.voicer.provider.VoicerProvider;
 import com.api.tca.domain.meeting.dto.request.MeetingLiveDto;
 import com.api.tca.domain.meeting.enums.AudioTranscriptType;
@@ -17,8 +18,10 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
 import java.util.Locale;
 import java.util.Set;
 
@@ -35,6 +38,9 @@ public class MeetingVoicerService {
     private final String callbackPath = "webhook/meeting";
 
     private static final Set<String> ALLOWED_EXTENSIONS = Set.of("mp3", "m4a", "wav", "ogg", "opus", "aac", "flac", "webm");
+
+    @Value("${tca.voicer.webhook.key}")
+    private String webhookKey;
 
     public boolean checkFile(MultipartFile file)  {
         try (InputStream in = file.getInputStream()) {
@@ -94,6 +100,15 @@ public class MeetingVoicerService {
         }
         catch (Exception ex) {
             return 0;
+        }
+    }
+
+
+    public void isValidKeyOrThrow(String key) {
+        if (key == null || !MessageDigest.isEqual(
+                key.getBytes(StandardCharsets.UTF_8),
+                webhookKey.getBytes(StandardCharsets.UTF_8))) {
+            throw new InvalidKeyException("Chave do webhook inválida");
         }
     }
 }

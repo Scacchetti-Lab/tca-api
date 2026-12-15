@@ -1,4 +1,4 @@
-package com.api.tca.config.http;
+package com.api.tca.config.clients;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -10,23 +10,23 @@ import java.net.http.HttpClient;
 import java.time.Duration;
 
 @Configuration
-public class VoicerClientConfig {
-
+public class AiClientConfig {
     @Bean
-    public RestClient voicerRestClient(@Value("${tca.voicer.host.url}") String baseUrl,
-                                 @Value("${tca.voicer.secret.key}") String secretKey)
-    {
-        HttpClient httpClient = HttpClient.newBuilder()
+    public RestClient aiRestClient(@Value("${tca.ai.host.url}") String baseUrl,
+                                   @Value("${tca.ai.host.secret-key}") String apiKey) {
+
+        var httpClient = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(Duration.ofSeconds(10))
                 .build();
 
-        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
-        factory.setReadTimeout(Duration.ofSeconds(240));
+        var factory = new JdkClientHttpRequestFactory(httpClient);
+        factory.setReadTimeout(Duration.ofSeconds(120));
+
         return RestClient.builder()
                 .baseUrl(baseUrl)
                 .requestFactory(factory)
-                .defaultHeader("X-VOICER-KEY", secretKey)
+                .defaultHeader("X-ACCESS-KEY", apiKey)
                 .build();
     }
 }
