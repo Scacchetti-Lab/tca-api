@@ -1,11 +1,10 @@
 package com.api.tca.domain.meeting.controller;
 
 import com.api.tca.common.helpers.ProfileTypeByLabel;
-import com.api.tca.common.voicer.service.VoicerService;
 import com.api.tca.domain.meeting.dto.request.MeetingWebhookDto;
 import com.api.tca.domain.meeting.service.MeetingService;
+import com.api.tca.domain.meeting.service.MeetingVoicerService;
 import com.api.tca.domain.transcript.dto.TranscriptFormDataDto;
-import com.api.tca.domain.user.service.TokenService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,11 +22,11 @@ public class MeetingVoicerWebhookController {
     private MeetingService meetingService;
 
     @Autowired
-    private VoicerService voicerService;
+    private MeetingVoicerService meetingVoicerService;
 
     @PostMapping
     public ResponseEntity<?> receiveTranscriptWebhook(@RequestBody @Valid MeetingWebhookDto request, HttpServletRequest http) {
-        voicerService.isValidKeyOrThrow(http.getHeader("X-VOICER-SECRET"));
+        meetingVoicerService.isValidKeyOrThrow(http.getHeader("X-VOICER-SECRET"));
 
         var user = meetingService.getAudioOwnerByMeetingId(request.jobId());
         var transcriptDto = new TranscriptFormDataDto(request.transcript());

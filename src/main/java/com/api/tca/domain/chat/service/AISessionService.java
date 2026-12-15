@@ -18,6 +18,7 @@ import com.api.tca.domain.chat.repository.SessionRepository;
 import com.api.tca.domain.user.entity.UserEntity;
 import com.api.tca.domain.user.service.UserService;
 import jakarta.transaction.Transactional;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -25,6 +26,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.UUID;
 
+@Slf4j
 @Service
 public class AISessionService {
     @Autowired
@@ -49,6 +51,29 @@ public class AISessionService {
                 .orElseThrow(() -> new SessionNotFoundException("Sessão não encontrada"));
     }
 
+    public boolean isSessionFromUser(UUID id, UUID userId) {
+        try {
+            getSession(id, userId);
+            return true;
+        }
+        catch (SessionNotFoundException e) {
+            log.error(e.getMessage());
+            return false;
+        }
+    }
+
+    @Transactional
+    public AiSessionEntity createOrGetSession(UUID sessionId, NewChatDto request, String userEmail) {
+        UserEntity user = userService.getUserByEmail(userEmail);
+
+        if (sessionId == null) {
+            AiSessionEntity newSession = new AiSessionEntity(request, user);
+            newSession.setTitle("Nova Conversa de " + user.getUsername());
+            return repository.save(newSession);
+        }
+        return getSession(sessionId, user.getId());
+    }
+
     @Transactional
     public ChatSessionWithOutputDto startNewChat(NewChatDto request, String userEmail) {
         UserEntity user = userService.getUserByEmail(userEmail);
@@ -68,6 +93,15 @@ public class AISessionService {
         messageService.createConversation(request.input(), data.reply(), newSession, user.getFirstProfileName(), data.previousInteractId());
 
         return new ChatSessionWithOutputDto(newSession, user, request.input(), data.reply());
+    }
+
+    @Transactional
+    public void saveVoiceChatMessage(AiSessionEntity detached, String userInput, String aiReply, String interactId, String userEmail) {
+        UserEntity user = userService.getUserByEmail(userEmail);
+        AiSessionEntity session = getSession(detached.getId(), user.getId());
+        if (interactId != null)
+            session.setLastInteractionId(interactId);
+        saveConversation(userInput, aiReply, session, user.getFirstProfileName(), interactId);
     }
 
     @Transactional
@@ -106,13 +140,19 @@ public class AISessionService {
 
     @Transactional
     public ChatSessionDto renameSessionTitle(UUID sessionId, String email, String newTitle) {
-        UUID userId = userService.getUserByEmail(email).getId();
-        var session = getSession(sessionId, userId);
-        if (newTitle.equals(session.getTitle()) || newTitle.isBlank())
-            throw new InvalidTItleException("O título fornecido é inválido");
-        session.setTitle(newTitle);
+        try {
+            UUID userId = userService.getUserByEmail(email).getId();
+            var session = getSession(sessionId, userId);
+            if (newTitle.equals(session.getTitle()) || newTitle.isBlank())
+                throw new InvalidTItleException("O título fornecido é inválido");
+            session.setTitle(newTitle);
 
-        return new ChatSessionDto(session);
+            return new ChatSessionDto(session);
+        }
+        catch (Exception e) {
+            log.warn("Erro ao atualizar o título {}", e.getMessage());
+            return null;
+        }
     }
 
     @Transactional
@@ -121,5 +161,10 @@ public class AISessionService {
         var session = getSession(sessionId, userId);
         session.setDeleted(true);
         session.setDeletedOn(BrazilRealTime.now());
+    }
+
+    @Transactional
+    public void saveConversation(String input, String reply, AiSessionEntity session, String profile, String interactId) {
+        messageService.createConversation(input, reply, session, profile, interactId);
     }
 }

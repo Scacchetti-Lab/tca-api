@@ -1,4 +1,4 @@
-package com.api.tca.config.http;
+package com.api.tca.config.clients;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

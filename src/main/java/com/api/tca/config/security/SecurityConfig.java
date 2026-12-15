@@ -37,6 +37,7 @@ public class SecurityConfig {
                                 .requestMatchers("/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**").permitAll()
                                 .requestMatchers("/health/**").permitAll()
                                 .requestMatchers(HttpMethod.GET, "/address/viacep/{cep}").permitAll()
+                                .requestMatchers("/v1/chat/voice").permitAll()
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(securityFilter, UsernamePasswordAuthenticationFilter.class)
