@@ -22,6 +22,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 
 @Slf4j
 @Component
@@ -63,16 +64,21 @@ public class VoicerHandler extends BinaryWebSocketHandler {
             payload.get(audio);
 
             executor.submit(() -> {
-                var errorSent = new AtomicBoolean(false);
+               var errorSent = new AtomicBoolean(false);
                try {
-                   var id = voicerService.sendVoiceMessage(audio, speaker, userEmail, sessionId, event -> {
+                   Consumer<UUID> consumerSession = (id -> {
+                       attrs.put("sessionId", id);
+                       send(session, Map.of("type", "session", "data", Map.of("sessionId", id)));
+                   });
+
+                   Consumer<VoiceEvent> consumerEvent = (event -> {
                        if (event instanceof ErrorSSEDto)
                            errorSent.set(true);
 
                        send(session, Map.of("type", typeOf(event), "data", event));
                    });
-                   attrs.put("sessionId", id);
-                   send(session, Map.of("type", "session", "data", Map.of("sessionId", id)));
+
+                   voicerService.sendVoiceMessage(audio, speaker, userEmail, sessionId, consumerEvent, consumerSession);
                }
                catch (Exception e) {
                     log.error("Falha no chat de voz", e);

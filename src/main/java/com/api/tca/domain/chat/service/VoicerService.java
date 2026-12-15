@@ -1,11 +1,11 @@
 package com.api.tca.domain.chat.service;
 
-import com.api.tca.common.voicer.exception.InvalidKeyException;
 import com.api.tca.domain.chat.dto.request.NewChatDto;
 import com.api.tca.domain.chat.dto.sse.*;
 import com.api.tca.domain.chat.entity.AiSessionEntity;
 import com.api.tca.domain.chat.enums.AiModel;
 import com.api.tca.domain.chat.enums.Speakers;
+import com.api.tca.domain.chat.exception.InvalidVoiceEventException;
 import com.api.tca.domain.chat.exception.MessageSendFailedException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -39,8 +39,10 @@ public class VoicerService {
 
     private final ObjectMapper mapper;
 
-    public UUID sendVoiceMessage(byte[] audio, Speakers speaker, String userEmail, UUID sessionId, Consumer<VoiceEvent> onEvent) {
+    public void sendVoiceMessage(byte[] audio, Speakers speaker, String userEmail, UUID sessionId, Consumer<VoiceEvent> onEvent, Consumer<UUID> onSession) {
         var session = sessionService.createOrGetSession(sessionId, new NewChatDto("Transcrevendo...", AiModel.FAST), userEmail);
+        onSession.accept(session.getId());
+
         MultipartBodyBuilder builder = new MultipartBodyBuilder();
         builder.part("audio", audio).filename("user-audio.webm");
         builder.part("speaker", speaker.toString().toLowerCase());
@@ -49,8 +51,6 @@ public class VoicerService {
 
         var multiValueMap = builder.build();
         streamVoiceReply(session, multiValueMap, userEmail, onEvent);
-
-        return session.getId();
     }
 
     private void streamVoiceReply(AiSessionEntity session, MultiValueMap<String, HttpEntity<?>> body,
@@ -61,7 +61,7 @@ public class VoicerService {
                 .body(BodyInserters.fromMultipartData(body))
                 .retrieve()
                 .bodyToFlux(new ParameterizedTypeReference<ServerSentEvent<String>>() {})
-                .timeout(Duration.ofSeconds(30))
+                .timeout(Duration.ofSeconds(90))
                 .map(this::toVoiceEvent);
 
         String userInput = null;
@@ -100,7 +100,7 @@ public class VoicerService {
 
     private VoiceEvent toVoiceEvent(ServerSentEvent<String> event) {
         if (event.event() == null) {
-            throw new InvalidKeyException("Evento inválido para processamento");
+            throw new InvalidVoiceEventException("Evento inválido para processamento");
         }
         return switch (event.event()) {
             case "user"  -> mapper.readValue(event.data(), UserPrompt.class);
@@ -109,7 +109,7 @@ public class VoicerService {
             case "title" -> mapper.readValue(event.data(), TitleGenerateDto.class);
             case "error" -> mapper.readValue(event.data(), ErrorSSEDto.class);
             case "done"  -> mapper.readValue(event.data(), InteractDoneDto.class);
-            default      -> throw new InvalidKeyException(event.event());
+            default      -> throw new InvalidVoiceEventException(event.event());
         };
     }
 }

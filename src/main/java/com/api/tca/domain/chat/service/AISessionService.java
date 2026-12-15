@@ -150,7 +150,7 @@ public class AISessionService {
             return new ChatSessionDto(session);
         }
         catch (Exception e) {
-            log.warn("Erro ao atualizar o título", e);
+            log.warn("Erro ao atualizar o título {}", e.getMessage());
             return null;
         }
     }
