@@ -1,4 +1,4 @@
-FROM eclipse-temurin:25-jdk AS build
+FROM eclipse-temurin:25-jre-alpine AS build
 WORKDIR /app
 COPY . .
 RUN chmod +x mvnw
