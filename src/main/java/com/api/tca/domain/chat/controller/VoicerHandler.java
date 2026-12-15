@@ -14,6 +14,7 @@ import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.BinaryWebSocketHandler;
 import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator;
 import tools.jackson.databind.ObjectMapper;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import java.util.Map;
 import java.util.Set;
@@ -28,7 +29,6 @@ import java.util.concurrent.Executors;
 public class VoicerHandler extends BinaryWebSocketHandler {
 
     private final VoicerService voicerService;
-    private final AISessionService sessionService;
     private final ObjectMapper mapper;
 
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
@@ -51,31 +51,44 @@ public class VoicerHandler extends BinaryWebSocketHandler {
             send(session, Map.of("type", "error", "data", Map.of("message", "Aguarde a resposta terminar")));
             return;
         }
+        try {
+            var attrs = raw.getAttributes();
+            var userEmail = attrs.get("userEmail").toString();
+            var speaker = (Speakers) attrs.get("speaker");
+            var sessionId = (UUID) attrs.get("sessionId");
 
-        var attrs = raw.getAttributes();
-        var userEmail = attrs.get("userEmail").toString();
-        var speaker = (Speakers) attrs.get("speaker");
-        var sessionId = (UUID) attrs.get("sessionId");
 
-        var payload = message.getPayload();
-        var audio = new byte[payload.remaining()];
-        payload.get(audio);
+            var payload = message.getPayload();
+            var audio = new byte[payload.remaining()];
+            payload.get(audio);
 
-        executor.submit(() -> {
-           try {
-               var id = voicerService.sendVoiceMessage(audio, speaker, userEmail, sessionId, event ->
-                       send(session, Map.of("type", typeOf(event), "data", event)));
-               attrs.put("sessionId", id);
-               send(session, Map.of("type", "session", "data", Map.of("sessionId", id)));
-           }
-           catch (Exception e) {
-                log.error("Falha no chat de voz", e);
-                send(session, Map.of("type", "error", "data", Map.of("message", "Falha ao processar a fala")));
-           }
-           finally {
-               busy.remove(raw.getId());
-           }
-        });
+            executor.submit(() -> {
+                var errorSent = new AtomicBoolean(false);
+               try {
+                   var id = voicerService.sendVoiceMessage(audio, speaker, userEmail, sessionId, event -> {
+                       if (event instanceof ErrorSSEDto)
+                           errorSent.set(true);
+
+                       send(session, Map.of("type", typeOf(event), "data", event));
+                   });
+                   attrs.put("sessionId", id);
+                   send(session, Map.of("type", "session", "data", Map.of("sessionId", id)));
+               }
+               catch (Exception e) {
+                    log.error("Falha no chat de voz", e);
+                    if (!errorSent.get())
+                        send(session, Map.of("type", "error", "data", Map.of("message", "Falha ao processar a fala")));
+               }
+               finally {
+                   busy.remove(raw.getId());
+               }
+            });
+        }
+        catch (Exception e) {
+            busy.remove(raw.getId());
+            log.warn("Falha no chat de voz", e);
+            send(session, Map.of("type", "error", "data", Map.of("message", "Falha ao processar a fala")));
+        }
     }
 
     @Override
@@ -91,7 +104,7 @@ public class VoicerHandler extends BinaryWebSocketHandler {
             case BotAudioChunkDto _ -> "audio";
             case TitleGenerateDto _ -> "title";
             case ErrorSSEDto _ -> "error";
-            case InteractDoneDto _ -> "interact";
+            case InteractDoneDto _ -> "done";
         };
     }
 
